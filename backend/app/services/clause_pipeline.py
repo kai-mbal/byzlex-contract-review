@@ -17,7 +17,7 @@ from .segmenter import segment
 NEIGHBOURS_SHOWN = 3
 
 
-def analyze_clauses(text: str) -> tuple[list[ClauseResult], int, list[RuleFinding]]:
+def analyze_clauses(text: str, stats: dict | None = None) -> tuple[list[ClauseResult], int, list[RuleFinding]]:
     """
     Return (every clause, total segments found, missing clauses).
 
@@ -26,9 +26,11 @@ def analyze_clauses(text: str) -> tuple[list[ClauseResult], int, list[RuleFindin
     status "not_recognized" and nothing else. Market comparison uses the clause's most confident
     *reliable* type only. A comparison built on a type the model often gets wrong would compare
     against the wrong set.
+
+    `stats`, if given, is filled by the classifier with per-band confidence counts (D-030).
     """
     segments = segment(text)
-    labels_per_segment = classify([s.text for s in segments]) if segments else []
+    labels_per_segment = classify([s.text for s in segments], stats) if segments else []
 
     results = []
     for clause, labels in zip(segments, labels_per_segment):

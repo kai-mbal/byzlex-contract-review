@@ -409,6 +409,17 @@ At 45 entries a database adds a build step and no speed, so it lives in a tracke
 - **Rejected:** keeping Tailwind via its CLI (adds npm and a build step for one page) and the mockup's
   gold-on-black palette (that mockup was styled for a client's brand, not Byzantium's).
 
+**D-030: QUALITY CHECK AGAINST THE PUBLISHED NUMBERS, DRIFT MEASURED ON MODEL CONFIDENCE**
+
+**Date:** 2026-12-08 · Owner's call · Implements `ARCHITECTURE.md` §7.12
+- **Why:** the README publishes precision and recall measured on CUAD. Those numbers only hold for a model that still scores them and for uploads that still resemble CUAD. The owner asked for a check on each before going public.
+- **The quality check compares against the published file, not a fresh guess.** A retrained model that scores more than 0.02 below the numbers in `segment_classifier_v1.json` fails, and so does any type that loses its "reliable" status, because that status decides what the app shows. The check reuses the training script's labelling so it scores exactly what training scored.
+- **Drift is measured on the model's own confidence, not on contract text.** Each analysis records how many of its clauses fell in each of ten confidence bands. Counts reveal nothing about the document, so they can sit in the audit log, which means the record survives restarts and cannot be quietly edited. Storing embeddings or text for a richer drift measure was rejected: it would put document content into a log that is meant never to hold any.
+- **PSI with the conventional cut-offs** (under 0.10 stable, 0.10 to 0.25 watch, above 0.25 drift). It is widely understood, which matters when explaining the result to a firm.
+- **No verdict below 300 clauses.** A single real contract from the CUAD validation set scores PSI 0.78 on its own, so small samples would raise false alarms.
+- **What drift does not mean:** that the review is wrong. It means uploads look unlike the contracts the published numbers came from, so the clause types deserve less trust until the model is checked on that kind of contract. Firm documents are expected to drift from SEC filings. That is the signal to build the attorney-labelled set in `DATA.md`.
+- **Not done yet:** drift on the AI review itself (rate of dropped quotes is watched in `RUNBOOK.md` but has no baseline), and automatic alerting.
+
 **D-014: THE SPRINT 1 LIMITATIONS ARE ACCEPTED, NOT OVERLOOKED**
 
 **Date:** 2026-09-08 · Catalogued in `ARCHITECTURE.md` §6

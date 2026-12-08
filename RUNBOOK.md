@@ -44,7 +44,7 @@ Metrics are served at `GET /metrics` in Prometheus format. Each request also wri
 | Quotes failing verification | `byzlex_verification_dropped_total` against `_returned_total` | More than 10% of risks or dates dropped over a day |
 | Slow analyses | `byzlex_analysis_stage_seconds` by `stage` | The `claude` stage regularly over 90 seconds |
 | Audit writes failing | `byzlex_audit_write_failures_total` | Any value above zero |
-| Unfamiliar documents | `byzlex_classifier_top_probability` | The median falls well below what the CUAD validation set produces, meaning uploads no longer look like the training data |
+| Unfamiliar documents | `GET /drift` (see Drift check below) | Status is `watch` or `drift` |
 | Clauses left unrecognised | `byzlex_clauses_total` by `status` | `not_recognized` grows as a share of all clauses |
 
 Metrics reset when the process restarts. Nothing alerts automatically yet. In the target deployment these signals feed CloudWatch alarms (`docs/SECURITY.md`).
@@ -82,4 +82,36 @@ If verify reports `"ok": false`:
 
 **QUALITY CHECK**
 
-The clause model's numbers in `README.md` come from `data/results/segment_classifier_v1.json`. To confirm a retrained model before using it, rerun `python backend/scripts/07_train_segment_classifier.py` and compare the new macro F1, precision and recall at threshold 0.7 with that file. Do not deploy a model that scores lower on the same validation split. An automated drift and quality check that compares live classifier confidence with the validation baseline is the next planned addition.
+Run after any retraining, after a dependency upgrade, and before a demo:
+
+```bash
+python backend/scripts/08_quality_check.py     # about 5 seconds, needs data/CUADv1.json
+```
+
+It re-scores the deployed clause model on the CUAD validation set and compares it with the numbers published in `README.md`.
+
+| Result | Meaning | Action |
+|---|---|---|
+| `PASS` | Macro F1, precision and recall are within 0.02 of the published numbers, no reliable type lost its status, and the model matches the recorded split | Nothing to do |
+| `FAIL` with a metric | The model scores worse than what is published | Do not use it. Restore the previous `data/models/clause_classifier_v1.joblib` or retrain from the recorded split |
+| `FAIL` with a type name | A type the app marks reliable no longer is, so market comparisons for it would mislead | Same as above |
+| `FAIL` with "different split" | The model was trained on a split other than `data/splits/manifest_v1.json` | Retrain with `07_train_segment_classifier.py`. Never edit the manifest to match. |
+
+Each run writes `data/results/quality_check.json` and refreshes the drift baseline.
+
+**DRIFT CHECK**
+
+```bash
+curl -s "localhost:8000/drift?days=30"
+```
+
+It compares how confident the clause model was on contracts uploaded in the last 30 days with how confident it was on CUAD validation contracts. Each analysis records these counts in the audit log, so the history survives restarts. Document text is never recorded.
+
+| Status | Meaning | Action |
+|---|---|---|
+| `insufficient_data` | Fewer than 300 clauses in the window | Widen the window (`days=90`) or wait. One contract alone is not a trend. |
+| `stable` | PSI under 0.10. Uploads look like the evaluation contracts. | Nothing to do |
+| `watch` | PSI 0.10 to 0.25 | Compare `unrecognized_share` with the baseline. If more clauses go unrecognised, attorneys are reading more clauses unaided. Review a few recent analyses. |
+| `drift` | PSI above 0.25. Uploads differ from the contracts the published numbers came from. | Treat clause types with extra caution and tell reviewers. Plan an attorney-labelled check on this kind of contract (`docs/DATA.md`) before relying on the published precision and recall for it. |
+
+Drift does not mean the review is wrong. It means the published accuracy may not apply to these documents.

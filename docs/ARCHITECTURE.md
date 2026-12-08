@@ -23,9 +23,10 @@ alternatives, no persuasion. Every "why" lives in `DECISIONS.md` and is referenc
 byzlex-legal-intel/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py                  FastAPI app, CORS, /health
+│   │   ├── main.py                  FastAPI app, /health, /ready, /metrics, /drift, static page
 │   │   ├── schemas.py               Pydantic models (the data contract)
 │   │   ├── routes/analyze.py        POST /analyze, the analysis endpoint
+│   │   ├── routes/review.py         Decisions, sign-off, audit read and verify (§7.8)
 │   │   └── services/
 │   │       ├── extractor.py         PDF/DOCX → plain text
 │   │       ├── segmenter.py         Text → clauses with exact char offsets (§7.4)
@@ -34,6 +35,9 @@ byzlex-legal-intel/
 │   │       ├── playbook.py          Index B: playbook lookup by clause type (§8.3)
 │   │       ├── risk_rules.py        Rule-based risk baseline, 23 clause rules + 5 missing-clause checks (§7.6)
 │   │       ├── claude_service.py    3 Claude calls + date verification
+│   │       ├── audit.py             Hash-chained, append-only audit log (§7.8)
+│   │       ├── monitoring.py        Prometheus metrics, JSON logs (§7.9)
+│   │       ├── drift.py             Drift check against the CUAD baseline (§7.12)
 │   │       └── retrieval.py         Index A search + coverage gate (§8.2)
 │   ├── scripts/
 │   │   ├── 01_extract_pdf.py        Day-1 smoke test
@@ -42,8 +46,9 @@ byzlex-legal-intel/
 │   │   ├── 04_build_index_a.py      Train clauses → pgvector + coverage table
 │   │   ├── 05_train_classifier.py   Clause-type classifier, 3 models scored (§7.3)
 │   │   ├── 06_eval_segmenter.py     Segmenter vs. attorney spans + baseline (§7.4)
-│   │   └── 07_train_segment_classifier.py  Deployed classifier, trained on segments (§7.5)
-│   └── tests/                       pytest: split, Index A, retrieval, classifier, segmenter
+│   │   ├── 07_train_segment_classifier.py  Deployed classifier, trained on segments (§7.5)
+│   │   └── 08_quality_check.py      Re-scores the deployed model, writes drift baseline (§7.12)
+│   └── tests/                       pytest: pipeline, rules, audit, monitoring, drift and more (99)
 ├── frontend/index.html              Contract Review page (markup), served at /app/ (§7.11)
 ├── frontend/styles.css              Brand + workspace layout, hand-written (D-029)
 ├── frontend/app.js                  Upload, review workspace, decisions, sign-off
@@ -439,6 +444,29 @@ Finding ids: `ai-N` (AI risk), `rule-c{clause}-{rule}-{n}`, `missing-{rule}-{n}`
 | Clause text display | Single line breaks joined, blank lines kept. Search and verification use the original text |
 | Clicks | One delegated handler on `data-act` attributes. No inline handlers carry document text or ids |
 | Off-origin requests | None (checked in a full headless review, 2026-12-08) |
+
+**7.12 QUALITY AND DRIFT CHECKS AS BUILT, 2026-12-08 → D-030**
+
+| Item | Value |
+|---|---|
+| Quality check | `backend/scripts/08_quality_check.py`, about 5 s, exit 0 pass or 1 fail |
+| Compares | Macro F1, micro precision, micro recall at the deployed threshold against `data/results/segment_classifier_v1.json`, tolerance 0.02. Every type published as reliable (F1 0.5 or above) must stay at 0.5 or above. Model `splits_sha256` must match the manifest. |
+| Writes | `data/results/quality_check.json` (this run), `data/results/drift_baseline_v1.json` |
+| Last run, 2026-12-08 | PASS. Macro F1 0.520, precision 0.618, recall 0.644, identical to published |
+| Drift signal | Highest type probability per clause, counted in ten bands with edges 0.0, 0.1 to 1.0 (`classifier.band_counts`) |
+| Recorded where | `confidence_bands` in each `analysis.created` audit row. Counts only. |
+| Baseline | 5,517 CUAD validation segments. 84.8% fall below the 0.7 label threshold. |
+| Endpoint | `GET /drift?days=30` (1 to 365) |
+| Verdict | `insufficient_data` under 300 clauses, else PSI under 0.10 `stable`, under 0.25 `watch`, else `drift` |
+| Also returned | Analyses and clauses counted, live and baseline band shares, live and baseline share below the label threshold |
+| Errors | 503 when the baseline file or the audit database is missing |
+| Tests | `backend/tests/test_drift.py` (6) |
+
+| Sample check, 2026-12-08, no Claude calls | Clauses | PSI | Below threshold |
+|---|---|---|---|
+| Synthetic patent license | 17 | 2.85 | 35% |
+| JHU license (CUAD validation) | 59 | 0.78 | 59% |
+| Both together | 76 | n/a, under 300 | n/a |
 
 **7.2 DEFERRED**
 

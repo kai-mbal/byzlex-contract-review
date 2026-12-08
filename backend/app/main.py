@@ -11,14 +11,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import psycopg
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from .routes import analyze, review
-from .services import classifier, monitoring, retrieval
+from .services import classifier, drift, monitoring, retrieval
 
 log = monitoring.get_logger()
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")  # a caller-supplied id is echoed into logs, so keep it inert
@@ -107,6 +107,21 @@ def ready():
 # refuse to load modules from file://. Same origin also means no CORS for the page. → D-028
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+
+
+@app.get("/drift")
+def drift_check(days: int = Query(30, ge=1, le=365)):
+    """
+    Do recent uploads still look like the contracts the clause model was measured on? → D-030
+    Status: stable · watch · drift · insufficient_data. 503 if the baseline or database is missing.
+    """
+    try:
+        return drift.check(days)
+    except FileNotFoundError:
+        return JSONResponse(status_code=503, content={
+            "detail": "No drift baseline. Run python backend/scripts/08_quality_check.py"})
+    except psycopg.OperationalError:
+        return JSONResponse(status_code=503, content={"detail": "Audit database is not reachable."})
 
 
 @app.get("/", include_in_schema=False)

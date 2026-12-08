@@ -144,6 +144,19 @@ def entries_for(analysis_id: str) -> list[dict]:
         return _rows(conn, str(uuid.UUID(str(analysis_id))))
 
 
+def created_since(since: datetime) -> list[dict]:
+    """
+    The detail of every `analysis.created` row written at or after `since`, oldest first.
+    Used by the drift check (D-030). Detail holds counts and fingerprints, never document text.
+    """
+    with psycopg.connect(_dsn()) as conn:
+        _ensure_schema(conn)
+        rows = conn.execute(
+            sql.SQL("SELECT detail FROM {t} WHERE action = 'analysis.created' AND ts >= %s ORDER BY id").format(
+                t=sql.Identifier(TABLE)), (since,)).fetchall()
+    return [r[0] for r in rows]
+
+
 def verify_chain() -> dict:
     """
     Recompute every hash from the stored fields and check each row points at the one before.

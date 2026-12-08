@@ -100,7 +100,8 @@ async def _analyze(file: UploadFile, request: Request) -> AnalysisResult:
         # ── clause pipeline: segment → classify → market comparison ──────────
         try:
             with monitoring.STAGE_SECONDS.labels("clauses").time():
-                clauses, segments_total, missing = analyze_clauses(text)
+                clause_stats: dict = {}
+                clauses, segments_total, missing = analyze_clauses(text, clause_stats)
         except psycopg.OperationalError:
             raise HTTPException(
                 status_code=503,
@@ -141,6 +142,8 @@ async def _analyze(file: UploadFile, request: Request) -> AnalysisResult:
                     "model": claude_service._MODEL,
                     "playbook_version": result.playbook_version,
                     "segments_total": segments_total,
+                    # Drift signal: how confident the clause model was, in ten bands. Counts only. → D-030
+                    "confidence_bands": clause_stats.get("confidence_bands", [0] * 10),
                     "finding_ids": finding_ids,
                     "unverified_dropped": {"dates": result.unverified_dates_dropped,
                                            "risks": result.unverified_risks_dropped},

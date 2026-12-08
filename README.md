@@ -51,7 +51,7 @@ flowchart LR
     UI -->|decisions and sign-off| AUD[("Audit log<br/>hash-chained, append-only")]
     MKT --- PG[("Postgres + pgvector<br/>Docker")]
     AUD --- PG
-    API -.-> MON["/metrics, /ready, JSON logs"]
+    API -.-> MON["/metrics, /ready, /drift, JSON logs"]
   end
   subgraph target["Target: not provisioned"]
     AWS["Dedicated AWS account per firm<br/>private VPC, RDS, S3, KMS keys per data class,<br/>Cognito with MFA, CloudWatch, CloudTrail"]
@@ -105,6 +105,8 @@ The threshold favours precision: an attorney loses more trust from a wrong label
 
 *Example.* On the synthetic patent license in `samples/ip_license/`, with no language model involved, the clause pipeline finds 17 clauses and the rules raise 16 findings plus one missing-clause check. Rule `R09` flags clause 2.2 ("The license granted in Section 2.1 is perpetual and irrevocable and shall survive any termination of this Agreement, including termination for Licensee's breach or non-payment") and cites the playbook's walk-away position for that clause type. Every one of the 17 clauses and 16 rule quotes is located exactly in the rendered PDF. The synthetic contract was written knowing the rules, so it shows behaviour, not accuracy.
 
+*Keeping the numbers honest.* `backend/scripts/08_quality_check.py` re-scores the deployed model against the numbers above and fails if any falls more than 0.02, or if a reliable type loses that status. Its last run reproduced them exactly. `GET /drift` compares how confident the model is on recent uploads with how confident it was on CUAD validation contracts (population stability index, no verdict under 300 clauses). Only counts are recorded for this, never document text.
+
 *Not yet measured.* Rule and AI findings have not been scored against attorney judgement. That needs an attorney-labelled set and is the next evaluation milestone (`docs/DATA.md`). Risk severity is shown as the rules and the model state it, not as a validated score.
 
 **HUMAN REVIEW AND AUDIT LOG**
@@ -136,7 +138,7 @@ uvicorn backend.app.main:app
 open http://localhost:8000/                              # try a file from samples/ip_license/
 ```
 
-Operating the service (health checks, metrics, alerts and what to do when something fails) is covered in `RUNBOOK.md`.
+Operating the service (health checks, metrics, the quality and drift checks, and what to do when something fails) is covered in `RUNBOOK.md`.
 
 **DOCUMENTATION**
 

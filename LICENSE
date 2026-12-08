@@ -1,0 +1,19 @@
+Copyright (c) 2026 Byzantium. All rights reserved.
+
+This repository and its contents (source code, documentation, models' configuration,
+playbook content and evaluation results) are proprietary. They are made publicly
+visible for review and reference only.
+
+No licence is granted to use, copy, modify, merge, publish, distribute, sublicense,
+sell, deploy or create derivative works from any part of this repository, in whole
+or in part, without prior written permission from the copyright holder.
+
+Viewing this repository on a public hosting service does not grant any rights beyond
+those the hosting service's terms of service require.
+
+Third-party components included in this repository (under frontend/vendor/) and the
+dataset this work is evaluated on remain under their own licences. See NOTICE.md.
+These terms do not restrict any rights those licences grant.
+
+THE CONTENTS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. NOTHING IN THIS
+REPOSITORY IS LEGAL ADVICE.

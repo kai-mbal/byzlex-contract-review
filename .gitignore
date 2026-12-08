@@ -1,0 +1,39 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+
+# Environment variables (secrets!)
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Local runtime artifacts
+uploads/
+tmp/
+*.log
+
+# Jupyter
+.ipynb_checkpoints/
+
+# CUAD corpus — 78MB, re-downloadable from the Atticus Project. The manifest that
+# records how it was split is NOT ignored: D-006 requires it version-controlled.
+data/*.json
+!data/splits/
+# Extracted clause spans — regenerable via backend/scripts/03_extract_clauses.py
+data/clauses/
+
+# Trained models — regenerable via backend/scripts/07_train_segment_classifier.py (~20s)
+data/models/

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<!--
+  frontend/index.html
+  What: The Byzlex Contract Review page. Upload a contract, then review it in a three-column
+        workspace: findings rail (with sign-off), the clause-by-clause review, and a detail panel
+        whose Document tab shows the real file side by side.
+  Why: Attorneys decide on every finding against the source document before anything is signed off.
+  How it fits: Served by the backend at http://localhost:8000/ (D-028). Look in styles.css, behaviour
+        in app.js, document rendering in viewer.js. No third-party code is fetched at run time (D-029).
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <title>Byzlex · Contract Review</title>
+  <link rel="stylesheet" href="vendor/pdfjs/pdf_viewer.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">Byzlex</span>
+      <span class="brand-sub">by Byzantium</span>
+    </div>
+    <nav class="apps" aria-label="Applications">
+      <button class="app-tab active" aria-current="page">Contract Review</button>
+      <button class="app-tab" disabled>Case Intelligence<span class="soon">Soon</span></button>
+      <button class="app-tab" disabled>Legal Research<span class="soon">Soon</span></button>
+    </nav>
+    <div class="topbar-right">
+      <span id="topbar-doc" class="topbar-doc"></span>
+      <span id="pane-toggles" class="pane-toggles hidden">
+        <button id="toggle-rail" class="btn" onclick="setPane('rail')" aria-pressed="true" title="Show or hide the findings list">Findings</button>
+        <button id="toggle-detail" class="btn" onclick="setPane('detail')" aria-pressed="true" title="Show or hide the detail and document panel">Detail</button>
+      </span>
+      <button id="new-review" class="btn hidden" onclick="resetUI()">New review</button>
+    </div>
+  </header>
+
+  <!-- ── Upload ─────────────────────────────────────────────────────────── -->
+  <main id="upload-view" class="upload-wrap">
+    <section class="card upload-card">
+      <h1>Review a contract</h1>
+      <p class="lede">Upload a PDF or Word file. Every clause is typed, checked against the firm playbook and compared with market practice. Every AI statement quotes the document and is verified before you see it.</p>
+
+      <div id="drop-zone" class="dropzone" onclick="document.getElementById('file-input').click()">
+        <svg width="34" height="34" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4"
+          d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        <div class="label" id="drop-label">Drop a file here, or click to browse</div>
+        <div class="note">PDF or DOCX · up to 20 MB</div>
+      </div>
+      <input id="file-input" type="file" accept=".pdf,.docx" class="hidden" />
+      <button id="analyze-btn" class="btn btn-primary" disabled onclick="runAnalysis()">Analyze document</button>
+      <p id="error-msg" class="notice error hidden"></p>
+
+      <div class="trust">
+        <div><b>Quotes verified</b>Any AI quote not found in the document is removed, and the count is shown.</div>
+        <div><b>Attorney decides</b>Each finding is a draft until you accept, reject or edit it.</div>
+        <div><b>Audit trail</b>Every decision is written to a tamper-evident log.</div>
+      </div>
+    </section>
+    <section id="loading" class="card loading hidden">
+      <span class="spinner"></span>
+      <span>Reviewing the contract. This usually takes 30 to 60 seconds.</span>
+    </section>
+  </main>
+
+  <!-- ── Workspace ──────────────────────────────────────────────────────── -->
+  <div id="workspace" class="workspace hidden">
+
+    <!-- Findings rail + sign-off (D-026) -->
+    <aside class="col rail" aria-label="Findings">
+      <div class="rail-head">
+        <div class="pane-head"><h2>Findings</h2>
+          <button class="pane-close" onclick="setPane('rail', false)" title="Hide findings" aria-label="Hide findings">«</button></div>
+        <div class="filters" id="filters"></div>
+      </div>
+      <div class="finding-list" id="finding-list"></div>
+
+      <div class="signoff">
+        <div class="eyebrow">Attorney sign-off</div>
+        <div class="progress"><span id="progress-bar"></span></div>
+        <div class="note"><span id="review-progress"></span></div>
+        <div id="signoff-controls">
+          <div class="row">
+            <input id="reviewer" type="text" maxlength="100" placeholder="Your name" autocomplete="name" />
+            <button id="signoff-btn" class="btn btn-primary" onclick="signOff()" disabled>Sign off</button>
+          </div>
+          <div class="links">
+            <button id="next-undecided" class="btn-link" onclick="jumpToUndecided()">Next undecided</button>
+            <button class="btn-link" onclick="verifyChain()">Verify audit log</button>
+          </div>
+        </div>
+        <p id="review-msg" class="notice hidden"></p>
+        <div id="review-audit" class="mono"></div>
+        <p class="fine">Sign-off unlocks when every finding has a decision. Names are typed, not verified, until login exists.</p>
+      </div>
+    </aside>
+
+    <!-- Clause-by-clause review -->
+    <section class="col center" aria-label="Review">
+      <button id="open-rail" class="btn rail-open" onclick="setPane('rail', true)" title="Show the findings list">» Findings</button>
+      <div class="doc-title">
+        <h1 id="result-title"></h1>
+        <span class="note" id="result-meta"></span>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <p id="playbook-status" class="notice warn hidden"></p>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Summary</h2><span class="chip chip-ai">AI</span></div>
+        <div class="panel-body"><p id="summary-text" class="summary"></p></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Clause review</h2>
+          <label class="toggle"><input id="flagged-only" type="checkbox" onchange="renderClauses()"> Flagged only</label>
+        </div>
+        <div class="panel-body">
+          <p class="note" id="clauses-meta" style="margin:0 0 4px"></p>
+          <p class="note" style="margin:0 0 14px">Clause types come from a model trained on 357 attorney-annotated contracts (CUAD). Rule findings are fixed, readable checks. Items marked AI come from Claude and sit on the clause they quote. "No findings" means our checks did not fire, not that a clause is safe.</p>
+          <div id="clauses" class="clauses"></div>
+        </div>
+      </div>
+
+      <div class="panel" id="general-panel">
+        <div class="panel-head"><h2>Not tied to one clause</h2></div>
+        <div class="panel-body">
+          <p class="note" style="margin:0 0 10px">Expected clauses that were not detected, and AI risks whose quote spans clauses or appears more than once.</p>
+          <ul id="general-list" class="clause-findings" style="border:0;margin:0;padding:0"></ul>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Critical dates</h2><span class="chip chip-ai">AI · verified</span></div>
+        <div class="panel-body">
+          <p id="dates-empty" class="note hidden">No significant dates extracted.</p>
+          <table id="dates-table">
+            <colgroup><col style="width:30%"><col><col style="width:96px"><col style="width:128px"></colgroup>
+            <thead><tr><th>Date</th><th>What it is</th><th>Confidence</th><th>Source</th></tr></thead>
+            <tbody id="dates-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <p id="drop-notes" class="note"></p>
+    </section>
+
+    <!-- Detail + document (D-028) -->
+    <section class="col detail" aria-label="Detail">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" id="tab-detail" aria-selected="true" onclick="showTab('detail')">Detail</button>
+        <button class="tab" role="tab" id="tab-document" aria-selected="false" onclick="showTab('document')">Document</button>
+        <span class="spacer"></span>
+        <button id="close-doc" class="btn-link hidden" onclick="showTab('detail')">Close document</button>
+        <button class="pane-close" onclick="setPane('detail', false)" title="Hide this panel" aria-label="Hide detail panel">»</button>
+      </div>
+      <div id="panel-detail" class="tabpanel" role="tabpanel"></div>
+      <div id="panel-document" class="tabpanel hidden" role="tabpanel">
+        <div id="doc-decide" class="doc-decide hidden"></div>
+        <div id="doc-status"></div>
+        <div id="doc-pages"><div id="doc-highlights"></div></div>
+        <div id="doc-styles" class="hidden"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="global-tooltip" class="hidden"></div>
+
+  <script src="vendor/jszip/jszip.min.js"></script>
+  <script src="vendor/docx-preview/docx-preview.min.js"></script>
+  <script type="module" src="viewer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

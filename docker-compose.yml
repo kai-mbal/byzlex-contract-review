@@ -1,0 +1,26 @@
+# Postgres with the pgvector extension: Index A's home.
+#
+# The data lives in a named volume (byzlex_pgdata), not inside the container, so
+# `docker compose down` and a rebuild do not destroy the index. Only
+# `docker compose down -v` does. → D-011
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: byzlex-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-byzlex}
+      POSTGRES_USER: ${POSTGRES_USER:-byzlex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - byzlex_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-byzlex} -d ${POSTGRES_DB:-byzlex}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  byzlex_pgdata:

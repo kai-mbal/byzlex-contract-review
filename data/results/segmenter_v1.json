@@ -1,0 +1,27 @@
+{
+  "splits_sha256": "a22fb878131137ea32d7275529bc5127facfd4e8856b00bc5139df79c93532d2",
+  "train": {
+    "contracts": 335,
+    "attorney_spans": 6911,
+    "contained": 0.963,
+    "mostly_contained": 0.973,
+    "segment_words_median": 80.0,
+    "segments_per_contract": 75.9
+  },
+  "validation": {
+    "contracts": 74,
+    "attorney_spans": 1545,
+    "contained": 0.957,
+    "mostly_contained": 0.974,
+    "segment_words_median": 81,
+    "segments_per_contract": 74.6
+  },
+  "baseline_validation": {
+    "contracts": 74,
+    "attorney_spans": 1545,
+    "contained": 0.39,
+    "mostly_contained": 0.565,
+    "segment_words_median": 80.0,
+    "segments_per_contract": 103.5
+  }
+}

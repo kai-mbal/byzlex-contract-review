@@ -1,0 +1,19 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+pypdf==5.1.0
+python-docx==1.1.2
+anthropic==0.42.0
+python-dotenv==1.0.1
+pytest==8.3.4
+
+# Index A: retrieval (backend/scripts/04_build_index_a.py)
+sentence-transformers==3.3.1   # clause text -> 768-dim vector, replaces writing a tokenizer + transformer forward pass + pooling
+psycopg[binary]==3.2.3         # Postgres driver, replaces a wire-protocol client
+pgvector==0.3.6                # registers the `vector` type with psycopg so numpy arrays pass through directly
+
+# Clause-type classifier (backend/scripts/05_train_classifier.py)
+scikit-learn==1.9.0           # TF-IDF, logistic regression, F1 scoring, replaces hand-writing each
+
+# Monitoring (backend/app/services/monitoring.py)
+prometheus-client==0.26.0      # thread-safe counters/histograms + the /metrics text format, replaces hand-writing both
